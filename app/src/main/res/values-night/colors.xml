@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand Colors -->
+    <color name="primary">#B18AF5</color>
+    <color name="secondary">#FF80BC</color>
+    <color name="accent">#FFB98F</color>
+
+    <!-- Dark Theme -->
+    <color name="background">#17121F</color>
+    <color name="surface">#241B30</color>
+
+    <color name="text_primary">#F8F0FF</color>
+    <color name="text_secondary">#B9A9C8</color>
+
+    <!-- Status Colors -->
+    <color name="success">#65D6B5</color>
+    <color name="error">#FF829C</color>
+    <color name="divider">#40334D</color>
+
+    <!-- Pastel Colors - Dark Variants -->
+    <color name="pink_light">#493044</color>
+    <color name="purple_light">#392C50</color>
+    <color name="peach_light">#49382F</color>
+    <color name="mint_light">#24443D</color>
+    <color name="blue_light">#293B56</color>
+    <color name="yellow_light">#49412C</color>
+
+
+    <!-- Settings Cards - Dark Theme -->
+    <color name="settings_pink_card">#493044</color>
+    <color name="settings_pink_icon">#633B50</color>
+    <color name="settings_pink_arrow">#FFFF9FC3</color>
+
+    <color name="settings_blue_card">#29364F</color>
+    <color name="settings_blue_icon">#354665</color>
+    <color name="settings_blue_arrow">#FF9BB3FF</color>
+
+    <color name="settings_purple_card">#392C50</color>
+    <color name="settings_purple_icon">#4B3868</color>
+    <color name="settings_purple_arrow">#FFC5A4FF</color>
+
+    <color name="settings_green_card">#24443D</color>
+    <color name="settings_green_icon">#31574C</color>
+    <color name="settings_green_arrow">#FF80DDB8</color>
+
+    <color name="settings_orange_card">#49382F</color>
+    <color name="settings_orange_icon">#604735</color>
+    <color name="settings_orange_arrow">#FFFFBD82</color>
+</resources>

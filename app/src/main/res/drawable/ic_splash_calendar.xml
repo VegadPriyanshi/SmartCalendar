@@ -1,0 +1,32 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+
+    <!-- Calendar Body -->
+    <path
+        android:fillColor="#8756D9"
+        android:pathData="M17,17 L79,17 Q85,17 85,23 L85,79 Q85,85 79,85 L17,85 Q11,85 11,79 L11,23 Q11,17 17,17 Z"/>
+
+    <!-- Calendar Header -->
+    <path
+        android:fillColor="#F05AA8"
+        android:pathData="M17,17 L79,17 Q85,17 85,23 L85,36 L11,36 L11,23 Q11,17 17,17 Z"/>
+
+    <!-- Rings -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M27,9 L31,9 L31,25 L27,25 Z M65,9 L69,9 L69,25 L65,25 Z"/>
+
+    <!-- Calendar Date Grid -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M23,45 L32,45 L32,54 L23,54 Z M43,45 L52,45 L52,54 L43,54 Z M63,45 L72,45 L72,54 L63,54 Z M23,64 L32,64 L32,73 L23,73 Z M43,64 L52,64 L52,73 L43,73 Z"/>
+
+    <!-- Highlighted Date -->
+    <path
+        android:fillColor="#FFAE78"
+        android:pathData="M63,64 L72,64 L72,73 L63,73 Z"/>
+
+</vector>

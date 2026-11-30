@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#8756D9</color>
+    <color name="secondary">#F05AA8</color>
+    <color name="accent">#FFAE78</color>
+
+    <color name="background">#FFF5FA</color>
+    <color name="surface">#FFFFFF</color>
+
+    <color name="text_primary">#30233F</color>
+    <color name="text_secondary">#8B7B95</color>
+
+    <color name="success">#43BFA0</color>
+    <color name="error">#E45475</color>
+    <color name="divider">#F0DFEB</color>
+
+    <color name="pink_light">#FFE0EF</color>
+    <color name="purple_light">#EAE0FF</color>
+    <color name="peach_light">#FFF0E2</color>
+    <color name="mint_light">#DFF7F0</color>
+    <color name="blue_light">#E3EDFF</color>
+    <color name="yellow_light">#FFF5D8</color>
+
+    <!-- Settings Cards - Light Theme -->
+    <color name="settings_pink_card">#FFF0F5</color>
+    <color name="settings_pink_icon">#FFFFDCE8</color>
+    <color name="settings_pink_arrow">#FFD66B94</color>
+
+    <color name="settings_blue_card">#EEF2FF</color>
+    <color name="settings_blue_icon">#FFDDE5FF</color>
+    <color name="settings_blue_arrow">#FF6379CE</color>
+
+    <color name="settings_purple_card">#F5EEFF</color>
+    <color name="settings_purple_icon">#FFE9DFFF</color>
+    <color name="settings_purple_arrow">#FF9363C9</color>
+
+    <color name="settings_green_card">#EAF8F3</color>
+    <color name="settings_green_icon">#FFD5F1E5</color>
+    <color name="settings_green_arrow">#FF399B76</color>
+
+    <color name="settings_orange_card">#FFF5E9</color>
+    <color name="settings_orange_icon">#FFFFE5C9</color>
+    <color name="settings_orange_arrow">#FFD58A38</color>
+
+    <color name="pastel_purple">#F0E7FF</color>
+    <color name="splash_system_background">#49318D</color>
+</resources>

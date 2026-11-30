@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Base.Theme.SmartCalendar"
+        parent="Theme.Material3.Light.NoActionBar">
+
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+
+        <item name="colorSecondary">@color/secondary</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+
+        <item name="colorTertiary">@color/accent</item>
+        <item name="colorOnTertiary">#30233F</item>
+
+        <item name="colorControlActivated">?attr/colorPrimary</item>
+        <item name="colorAccent">?attr/colorPrimary</item>
+
+        <item name="android:colorControlActivated">?attr/colorPrimary</item>
+        <item name="android:colorAccent">?attr/colorPrimary</item>
+
+        <item name="android:colorBackground">@color/background</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+
+        <item name="colorError">@color/error</item>
+
+        <item name="android:statusBarColor">@color/background</item>
+        <item name="android:navigationBarColor">@color/surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.SmartCalendar" parent="Base.Theme.SmartCalendar" />
+
+    <style name="Theme.SmartCalendar.Purple" parent="Base.Theme.SmartCalendar">
+        <item name="colorPrimary">#8756D9</item>
+        <item name="colorSecondary">#F05AA8</item>
+        <item name="colorTertiary">#FFAE78</item>
+    </style>
+
+    <style name="Theme.SmartCalendar.Pink" parent="Base.Theme.SmartCalendar">
+        <item name="colorPrimary">#F05AA8</item>
+        <item name="colorSecondary">#8756D9</item>
+        <item name="colorTertiary">#FFAE78</item>
+    </style>
+
+    <style name="Theme.SmartCalendar.Blue" parent="Base.Theme.SmartCalendar">
+        <item name="colorPrimary">#4285D4</item>
+        <item name="colorSecondary">#8756D9</item>
+        <item name="colorTertiary">#55B8D8</item>
+    </style>
+
+    <style name="Theme.SmartCalendar.Green" parent="Base.Theme.SmartCalendar">
+        <item name="colorPrimary">#269B72</item>
+        <item name="colorSecondary">#55BFA0</item>
+        <item name="colorTertiary">#F5A15D</item>
+    </style>
+
+    <style name="Theme.SmartCalendar.Orange" parent="Base.Theme.SmartCalendar">
+        <item name="colorPrimary">#F5A15D</item>
+        <item name="colorSecondary">#F05AA8</item>
+        <item name="colorTertiary">#8756D9</item>
+    </style>
+
+
+    <style name="Theme.SmartCalendar.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_system_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.SmartCalendar</item>
+    </style>
+
+</resources>
