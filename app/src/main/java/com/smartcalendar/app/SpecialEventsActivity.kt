@@ -8,9 +8,20 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.facebook.shimmer.ShimmerFrameLayout
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.LoadAdError
+import com.smartcalendar.app.utils.AdManager
 
 class SpecialEventsActivity : BaseActivity() {
 
@@ -19,6 +30,11 @@ class SpecialEventsActivity : BaseActivity() {
     private lateinit var tvSelectedCategory: TextView
 
     private var selectedCategoryIndex = 0
+
+    // Special Events Banner Ad
+    private var specialBannerAdView: AdView? = null
+    private var isWaitingForAdMob = false
+    private var isSpecialBannerRequestStarted = false
 
     private data class SpecialCategory(
         val name: String,
@@ -30,7 +46,7 @@ class SpecialEventsActivity : BaseActivity() {
 
         SpecialCategory(
             name = "Personal & Family",
-       emoji = "",
+            emoji = "",
             events = listOf(
                 "Birthday" to "🎂",
                 "Anniversary" to "💍",
@@ -82,9 +98,33 @@ class SpecialEventsActivity : BaseActivity() {
         )
     )
 
+    // ------------------------------------------------
+    // ON CREATE
+    // ------------------------------------------------
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         setContentView(R.layout.activity_special_events)
+
+        // Handle phone system navigation bar inset
+        val rootView = findViewById<View>(R.id.specialRoot)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, insets ->
+
+            val systemBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars()
+            )
+
+            view.setPadding(
+                0,
+                0,
+                0,
+                systemBars.bottom
+            )
+
+            insets
+        }
 
         categoryContainer = findViewById(R.id.categoryContainer)
         subEventContainer = findViewById(R.id.subEventContainer)
@@ -96,6 +136,9 @@ class SpecialEventsActivity : BaseActivity() {
 
         setupCategories()
         showSubEvents(selectedCategoryIndex)
+
+        // Load Special Events Banner
+        setupSpecialBannerAd()
     }
 
     // ------------------------------------------------
@@ -135,19 +178,6 @@ class SpecialEventsActivity : BaseActivity() {
                 }
             }
 
-            val numberView = TextView(this).apply {
-                text = "${index + 1}."
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(
-                    if (index == selectedCategoryIndex) {
-                        Color.WHITE
-                    } else {
-                        getColorCompat(R.color.text_secondary)
-                    }
-                )
-            }
-
             val emojiView = TextView(this).apply {
                 text = category.emoji
                 textSize = 19f
@@ -155,10 +185,13 @@ class SpecialEventsActivity : BaseActivity() {
             }
 
             val nameView = TextView(this).apply {
+
                 text = category.name
                 textSize = 11f
                 maxWidth = dp(105)
+
                 setTypeface(null, Typeface.BOLD)
+
                 setTextColor(
                     if (index == selectedCategoryIndex) {
                         Color.WHITE
@@ -168,7 +201,6 @@ class SpecialEventsActivity : BaseActivity() {
                 )
             }
 
-          //  categoryItem.addView(numberView)
             categoryItem.addView(emojiView)
             categoryItem.addView(nameView)
 
@@ -197,7 +229,7 @@ class SpecialEventsActivity : BaseActivity() {
 
         subEventContainer.removeAllViews()
 
-        category.events.forEachIndexed { eventIndex, event ->
+        category.events.forEach { event ->
 
             val eventCard = LinearLayout(this).apply {
 
@@ -230,9 +262,12 @@ class SpecialEventsActivity : BaseActivity() {
             }
 
             val titleView = TextView(this).apply {
+
                 text = event.first
                 textSize = 14f
+
                 setTypeface(null, Typeface.BOLD)
+
                 setTextColor(
                     getColorCompat(R.color.text_primary)
                 )
@@ -247,8 +282,10 @@ class SpecialEventsActivity : BaseActivity() {
             }
 
             val arrowView = TextView(this).apply {
+
                 text = "›"
                 textSize = 27f
+
                 setTextColor(
                     getThemePrimaryColor()
                 )
@@ -259,6 +296,7 @@ class SpecialEventsActivity : BaseActivity() {
             eventCard.addView(arrowView)
 
             eventCard.setOnClickListener {
+
                 openAddEventScreen(
                     categoryName = category.name,
                     eventName = event.first
@@ -297,6 +335,218 @@ class SpecialEventsActivity : BaseActivity() {
         }
 
         startActivity(intent)
+    }
+
+    // ------------------------------------------------
+    // SPECIAL EVENTS BANNER AD
+    // ------------------------------------------------
+
+    private fun setupSpecialBannerAd() {
+
+        // Check Remote Config
+        if (!AdManager.isSpecialBannerEnabled()) {
+            hideSpecialBannerAd()
+            return
+        }
+
+        val app = application as SmartCalendarApp
+
+        if (app.isAdMobInitialized) {
+
+            createAndLoadSpecialBanner()
+
+        } else {
+
+            isWaitingForAdMob = true
+
+            app.onAdMobInitialized = {
+
+                isWaitingForAdMob = false
+
+                if (!isFinishing &&
+                    !isDestroyed &&
+                    AdManager.isSpecialBannerEnabled()
+                ) {
+                    createAndLoadSpecialBanner()
+                } else {
+                    hideSpecialBannerAd()
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------
+    // HIDE SPECIAL BANNER
+    // ------------------------------------------------
+
+    private fun hideSpecialBannerAd() {
+
+        if (isWaitingForAdMob) {
+            (application as? SmartCalendarApp)?.onAdMobInitialized = null
+            isWaitingForAdMob = false
+        }
+
+        val container = findViewById<FrameLayout>(
+            R.id.specialBannerAdContainer
+        )
+
+        val shimmer = findViewById<ShimmerFrameLayout>(
+            R.id.specialBannerShimmer
+        )
+
+        shimmer.stopShimmer()
+        shimmer.visibility = View.GONE
+
+        container.visibility = View.GONE
+
+        specialBannerAdView?.let { adView ->
+
+            (adView.parent as? FrameLayout)?.removeView(adView)
+
+            adView.destroy()
+        }
+
+        specialBannerAdView = null
+        isSpecialBannerRequestStarted = false
+    }
+
+    // ------------------------------------------------
+    // CREATE AND LOAD BANNER
+    // ------------------------------------------------
+
+    private fun createAndLoadSpecialBanner() {
+
+        if (isFinishing || isDestroyed) return
+
+        if (!AdManager.isSpecialBannerEnabled()) {
+            hideSpecialBannerAd()
+            return
+        }
+
+        if (isSpecialBannerRequestStarted) return
+
+        isSpecialBannerRequestStarted = true
+
+        val container = findViewById<FrameLayout>(
+            R.id.specialBannerAdContainer
+        )
+
+        val shimmer = findViewById<ShimmerFrameLayout>(
+            R.id.specialBannerShimmer
+        )
+
+        container.visibility = View.VISIBLE
+
+        container.post {
+
+            if (isFinishing || isDestroyed) return@post
+
+            if (!AdManager.isSpecialBannerEnabled()) {
+                hideSpecialBannerAd()
+                return@post
+            }
+
+            val containerWidth = container.width
+
+            if (containerWidth <= 0) {
+
+                container.visibility = View.GONE
+                isSpecialBannerRequestStarted = false
+
+                return@post
+            }
+
+            val density = resources.displayMetrics.density
+
+            val adWidthDp = (containerWidth / density).toInt()
+
+            val adSize =
+                AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
+                    this,
+                    adWidthDp
+                )
+
+            val adHeightPx = adSize.getHeightInPixels(this)
+
+            container.layoutParams =
+                container.layoutParams.apply {
+                    height = adHeightPx
+                }
+
+            shimmer.layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                adHeightPx
+            )
+
+            shimmer.visibility = View.VISIBLE
+            shimmer.startShimmer()
+
+            val adView = AdView(this)
+
+            specialBannerAdView = adView
+
+            adView.adUnitId = getString(
+                R.string.admob_special_banner_id
+            )
+
+            adView.setAdSize(adSize)
+
+            val adLayoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                adHeightPx,
+                Gravity.CENTER
+            )
+
+            // Add AdView behind shimmer
+            container.addView(
+                adView,
+                0,
+                adLayoutParams
+            )
+
+            adView.adListener = object : AdListener() {
+
+                override fun onAdLoaded() {
+
+                    if (isFinishing || isDestroyed) return
+
+                    if (!AdManager.isSpecialBannerEnabled()) {
+                        hideSpecialBannerAd()
+                        return
+                    }
+
+                    shimmer.stopShimmer()
+                    shimmer.visibility = View.GONE
+
+                    container.visibility = View.VISIBLE
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+
+                    android.util.Log.e(
+                        "SpecialBannerAd",
+                        "Banner failed: ${error.message}"
+                    )
+
+                    shimmer.stopShimmer()
+                    shimmer.visibility = View.GONE
+
+                    container.visibility = View.GONE
+
+                    specialBannerAdView?.let {
+                        (it.parent as? FrameLayout)?.removeView(it)
+                        it.destroy()
+                    }
+
+                    specialBannerAdView = null
+                    isSpecialBannerRequestStarted = false
+                }
+            }
+
+            adView.loadAd(
+                AdRequest.Builder().build()
+            )
+        }
     }
 
     // ------------------------------------------------
@@ -365,5 +615,52 @@ class SpecialEventsActivity : BaseActivity() {
 
     private fun dp(value: Int): Int {
         return (value * resources.displayMetrics.density).toInt()
+    }
+
+    // ------------------------------------------------
+    // ACTIVITY LIFECYCLE
+    // ------------------------------------------------
+
+    override fun onResume() {
+        super.onResume()
+
+        if (!AdManager.isSpecialBannerEnabled()) {
+
+            hideSpecialBannerAd()
+
+        } else {
+
+            if (specialBannerAdView != null) {
+                specialBannerAdView?.resume()
+            } else {
+                setupSpecialBannerAd()
+            }
+        }
+    }
+
+    override fun onPause() {
+        specialBannerAdView?.pause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+
+        if (isWaitingForAdMob) {
+
+            val app = application as SmartCalendarApp
+
+            app.onAdMobInitialized = null
+
+            isWaitingForAdMob = false
+        }
+
+        specialBannerAdView?.let {
+            (it.parent as? FrameLayout)?.removeView(it)
+            it.destroy()
+        }
+
+        specialBannerAdView = null
+
+        super.onDestroy()
     }
 }

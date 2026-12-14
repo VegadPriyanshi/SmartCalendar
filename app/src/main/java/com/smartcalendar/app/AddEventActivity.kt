@@ -31,6 +31,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import android.util.Log
 
 class AddEventActivity : BaseActivity() {
 
@@ -292,6 +293,17 @@ class AddEventActivity : BaseActivity() {
         ).text = "Save Special Event   →"
 
         // Default display only. User can select any time.
+        // Default Special Event time: 09:00 AM
+// User can change this time using the time picker.
+        if (startTime == null) {
+            startTime = LocalTime.of(9, 0)
+        }
+
+        if (endTime == null) {
+            endTime = startTime!!.plusMinutes(30)
+        }
+
+// Show the actual selected/default time in UI.
         updateSpecialEventTimeText()
     }
 
@@ -309,8 +321,7 @@ class AddEventActivity : BaseActivity() {
 
                 startTime = LocalTime.of(hour, minute)
 
-                // Database requires an end time.
-                // Special Event uses a 30-minute default duration.
+
                 endTime = startTime!!.plusMinutes(30)
 
                 updateSpecialEventTimeText()
@@ -888,7 +899,11 @@ class AddEventActivity : BaseActivity() {
 
             } catch (e: Exception) {
 
-                e.printStackTrace()
+                Log.e(
+                    "EventConflictCheck",
+                    "Conflict checking failed",
+                    e
+                )
 
                 Toast.makeText(
                     this@AddEventActivity,
@@ -985,6 +1000,7 @@ class AddEventActivity : BaseActivity() {
             repeatUntilDate?.toString()
         }
 
+
         val event = EventEntity(
             id = editingEventId ?: 0,
             title = title,
@@ -996,7 +1012,18 @@ class AddEventActivity : BaseActivity() {
             repeatType = repeatType,
             repeatUntil = savedRepeatUntil,
             createdAt = existingEvent?.createdAt
-                ?: System.currentTimeMillis()
+                ?: System.currentTimeMillis(),
+
+            // Preserve Special Event status when editing
+            isSpecialEvent = isSpecialEvent ||
+                    (existingEvent?.isSpecialEvent == true),
+
+
+            specialEventCategory = if (isSpecialEvent && !isEditMode) {
+                specialEventName
+            } else {
+                existingEvent?.specialEventCategory
+            }
         )
 
         if (isEditMode) {

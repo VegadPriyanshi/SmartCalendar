@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/splashRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -10,7 +11,7 @@
     android:paddingStart="28dp"
     android:paddingEnd="28dp"
     android:paddingTop="24dp"
-    android:paddingBottom="28dp">
+    android:paddingBottom="16dp">
 
     <View
         android:layout_width="match_parent"
@@ -84,6 +85,36 @@
         android:indeterminateTint="#FFFFFF"
         android:progressTint="#FFFFFF"/>
 
+    <!-- Full Width Adaptive Banner Ad -->
+    <FrameLayout
+        android:id="@+id/bannerAdContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:background="#D8D3E3">
 
+        <!-- Shimmer Placeholder -->
+        <com.facebook.shimmer.ShimmerFrameLayout
+            android:id="@+id/bannerShimmer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#D8D3E3"
+            android:visibility="gone"
+            app:shimmer_auto_start="false"
+            app:shimmer_duration="1000"
+            app:shimmer_base_color="#D8D3E3"
+            app:shimmer_highlight_color="#FFFFFF"
+            app:shimmer_direction="left_to_right"
+            app:shimmer_intensity="0.8"
+            app:shimmer_dropoff="0.5">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#D8D3E3"/>
+
+        </com.facebook.shimmer.ShimmerFrameLayout>
+
+    </FrameLayout>
 
 </LinearLayout>

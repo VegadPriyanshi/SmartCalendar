@@ -17,6 +17,10 @@
         android:theme="@style/Theme.SmartCalendar"
         android:name=".SmartCalendarApp">
 
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
+
         <receiver
             android:name=".notification.EventBootReceiver"
             android:enabled="true"
@@ -87,6 +91,15 @@
 
         <activity
             android:name=".SpecialEventsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".NotesActivity"
+            android:exported="false" />
+
+
+        <activity
+            android:name=".OnboardingActivity"
             android:exported="false" />
 
 

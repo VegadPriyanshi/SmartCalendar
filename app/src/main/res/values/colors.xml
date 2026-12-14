@@ -44,4 +44,7 @@
 
     <color name="pastel_purple">#F0E7FF</color>
     <color name="splash_system_background">#49318D</color>
+
+    <color name="colorPrimary">#488AFF</color>
+
 </resources>

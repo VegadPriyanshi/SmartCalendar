@@ -33,6 +33,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.core.content.ContextCompat
 import com.google.android.material.color.MaterialColors
+import com.smartcalendar.app.R
 
 class AllEventsActivity : BaseActivity() {
 
@@ -275,12 +276,75 @@ class AllEventsActivity : BaseActivity() {
                 1f
             )
         }
+        // Show ✨ only for events created from Special Events screen
+
+// Show Special Event tag beside the event title
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+
+        // Event title
         val title = createText(
             event.title,
             18,
             getColor(R.color.text_primary),
             true
         )
+
+        // Tags row below event title
+        val tagsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        if (event.isSpecialEvent) {
+
+            // First Tag: Special Event
+            val specialTag = TextView(this).apply {
+                text = "SPECIAL EVENT"
+                textSize = 10f
+                setTextColor(Color.parseColor("#BE185D"))
+                setPadding(dp(9), dp(5), dp(9), dp(5))
+
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#FCE7F3"))
+                    cornerRadius = dp(20).toFloat()
+                }
+            }
+
+            tagsRow.addView(specialTag)
+
+            // Second Tag: Specific Event Category
+            val category = event.specialEventCategory
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+
+            if (category != null) {
+
+                val categoryTag = TextView(this).apply {
+                    text = category.uppercase(Locale.getDefault())
+                    textSize = 10f
+                    setTextColor(Color.parseColor("#6D28D9"))
+                    setPadding(dp(9), dp(5), dp(9), dp(5))
+
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#EDE9FE"))
+                        cornerRadius = dp(20).toFloat()
+                    }
+
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginStart = dp(6)
+                    }
+                }
+
+                tagsRow.addView(categoryTag)
+            }
+        }
 
         val time = createText(
             "$startTime  -  $endTime",
@@ -291,7 +355,18 @@ class AllEventsActivity : BaseActivity() {
         }
 
         details.addView(title)
+
+        // Show both tags in one row below title
+        if (tagsRow.childCount > 0) {
+            tagsRow.setPadding(0, dp(7), 0, 0)
+            details.addView(tagsRow)
+        }
+
         details.addView(time)
+
+
+// Category Tag below Event Title
+
 
         if (event.description.isNotBlank()) {
 
@@ -352,6 +427,37 @@ class AllEventsActivity : BaseActivity() {
     // EVENT MENU
     // ------------------------------------------------
 
+   /* private fun getSpecialEventEmoji(category: String): String {
+
+        return when (category.trim().lowercase(Locale.ROOT)) {
+
+            "birthday" -> "🎂"
+            "anniversary" -> "💍"
+            "family function" -> "👨‍👩‍👧‍👦"
+            "special day" -> "🌸"
+
+            "doctor appointment" -> "🩺"
+            "medicine reminder" -> "💊"
+            "health checkup" -> "🏥"
+
+            "bill payment" -> "⚡"
+            "rent payment" -> "🏠"
+            "emi / loan payment" -> "💳"
+            "insurance renewal" -> "🛡️"
+
+            "vehicle service" -> "🚗"
+            "vehicle documents" -> "📄"
+            "home maintenance" -> "🏡"
+
+            "exam / assignment" -> "📚"
+            "meeting / interview" -> "💼"
+            "travel / trip" -> "✈️"
+
+            "important task" -> "⭐"
+
+            else -> "✨"
+        }
+    }*/
     private fun showEventMenu(
         anchor: View,
         event: EventEntity

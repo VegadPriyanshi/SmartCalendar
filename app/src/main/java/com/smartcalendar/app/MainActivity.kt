@@ -1,4 +1,3 @@
-
 package com.smartcalendar.app
 
 import android.Manifest
@@ -15,6 +14,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -27,6 +28,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import com.facebook.shimmer.ShimmerFrameLayout
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.LoadAdError
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 import com.smartcalendar.app.data.local.database.DatabaseProvider
@@ -35,6 +42,7 @@ import com.smartcalendar.app.notification.EventNotificationHelper
 import com.smartcalendar.app.notification.EventReminderScheduler
 import com.smartcalendar.app.ui.viewmodel.EventViewModel
 import com.smartcalendar.app.ui.viewmodel.EventViewModelFactory
+import com.smartcalendar.app.utils.AdManager
 import com.smartcalendar.app.utils.RecurringEventHelper
 import com.smartcalendar.app.utils.SettingsPreferences
 import com.smartcalendar.app.utils.ThemeColorManager
@@ -47,6 +55,7 @@ import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.smartcalendar.app.ads.CalendarTabInterstitialAdManager
 
 class MainActivity : BaseActivity() {
 
@@ -56,18 +65,21 @@ class MainActivity : BaseActivity() {
 
     private var isCheckingSelectedDate = false
     private var calendarInitialized = false
-
     private var appliedThemeColor: String? = null
 
-    // Event indicators for Home Calendar.
     private val eventIndicators =
         mutableMapOf<LocalDate, MutableSet<String>>()
 
     private var eventIndicatorJob: Job? = null
 
-    // ------------------------------------------------
+    // HOME BANNER AD
+
+    private var homeBannerAdView: AdView? = null
+    private var isWaitingForAdMob = false
+    private var isHomeBannerRequestStarted = false
+    private var calendarTabClickCount = 0
+
     // NOTIFICATION PERMISSION LAUNCHER
-    // ------------------------------------------------
 
     private val notificationPermissionLauncher =
         registerForActivityResult(
@@ -75,7 +87,6 @@ class MainActivity : BaseActivity() {
         ) { isGranted ->
 
             if (isGranted) {
-
                 Toast.makeText(
                     this,
                     "Notification permission granted",
@@ -83,9 +94,7 @@ class MainActivity : BaseActivity() {
                 ).show()
 
                 requestExactAlarmPermissionIfNeeded()
-
             } else {
-
                 Toast.makeText(
                     this,
                     "Notification permission denied. Enable it from Settings to receive reminders.",
@@ -108,9 +117,7 @@ class MainActivity : BaseActivity() {
         Locale.getDefault()
     )
 
-    // ------------------------------------------------
     // ON CREATE
-    // ------------------------------------------------
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -140,22 +147,50 @@ class MainActivity : BaseActivity() {
             insets
         }
 
+        setupHomeBannerAd()
+        setupCalendarTabInterstitialAd()
         setupEventViewModel()
-
         requestNotificationPermissionIfNeeded()
-
         setupMonthCalendar()
         setupAddEventButton()
+        setupAddNotesButton()
         setupBottomNavigation()
         updateGreeting()
     }
 
-    // ------------------------------------------------
+
+    private fun setupCalendarTabInterstitialAd() {
+
+        val app = application as SmartCalendarApp
+        val appContext = applicationContext
+
+        val preloadAd = {
+            if (
+                app.isAdMobInitialized &&
+                app.isRemoteConfigInitialized &&
+                AdManager.isCalendarTabInterstitialEnabled()
+            ) {
+                CalendarTabInterstitialAdManager.load(appContext)
+            }
+        }
+
+        // Wait for AdMob initialization
+        app.addOnAdMobInitializedListener {
+            preloadAd()
+        }
+
+        // Wait for Remote Config initialization
+        app.addOnRemoteConfigInitializedListener {
+            preloadAd()
+        }
+
+        // Handle case where both are already initialized
+        preloadAd()
+    }
+
     // THEME COLOR HELPER
-    // ------------------------------------------------
 
     private fun getThemePrimaryColor(): Int {
-
         return MaterialColors.getColor(
             this,
             androidx.appcompat.R.attr.colorPrimary,
@@ -163,9 +198,192 @@ class MainActivity : BaseActivity() {
         )
     }
 
-    // ------------------------------------------------
+    // HOME BANNER AD SETUP
+
+    private fun setupHomeBannerAd() {
+
+        // Remote Config OFF hoy to ad setup j nahi thay.
+        if (!AdManager.isHomeBannerEnabled()) {
+            hideHomeBannerAd()
+            return
+        }
+
+        val app = application as SmartCalendarApp
+
+        if (app.isAdMobInitialized) {
+            createAndLoadHomeBanner()
+        } else {
+            isWaitingForAdMob = true
+
+            app.onAdMobInitialized = {
+                isWaitingForAdMob = false
+
+                if (!isFinishing && !isDestroyed &&
+                    AdManager.isHomeBannerEnabled()
+                ) {
+                    createAndLoadHomeBanner()
+                } else {
+                    hideHomeBannerAd()
+                }
+            }
+        }
+    }
+
+    // HIDE HOME BANNER
+
+    private fun hideHomeBannerAd() {
+
+        val container = findViewById<FrameLayout>(
+            R.id.homeBannerAdContainer
+        )
+
+        val shimmer = findViewById<ShimmerFrameLayout>(
+            R.id.homeBannerShimmer
+        )
+
+        shimmer.stopShimmer()
+        shimmer.visibility = View.GONE
+        container.visibility = View.GONE
+
+        homeBannerAdView?.destroy()
+        homeBannerAdView = null
+
+        isHomeBannerRequestStarted = false
+    }
+
+    // CREATE AND LOAD HOME BANNER
+
+    private fun createAndLoadHomeBanner() {
+
+        if (isFinishing || isDestroyed) return
+
+        // Ad load karta pehla Remote Config fari check karo.
+        if (!AdManager.isHomeBannerEnabled()) {
+            hideHomeBannerAd()
+            return
+        }
+
+        if (isHomeBannerRequestStarted) return
+
+        isHomeBannerRequestStarted = true
+
+        val container = findViewById<FrameLayout>(
+            R.id.homeBannerAdContainer
+        )
+
+        val shimmer = findViewById<ShimmerFrameLayout>(
+            R.id.homeBannerShimmer
+        )
+
+        container.visibility = View.VISIBLE
+
+        container.post {
+
+            if (isFinishing || isDestroyed) {
+                return@post
+            }
+
+            // Layout wait darmiyan flag OFF thay to ad load nahi thay.
+            if (!AdManager.isHomeBannerEnabled()) {
+                hideHomeBannerAd()
+                return@post
+            }
+
+            val containerWidth = container.width
+
+            if (containerWidth <= 0) {
+                container.visibility = View.GONE
+                isHomeBannerRequestStarted = false
+                return@post
+            }
+
+            val density = resources.displayMetrics.density
+            val adWidthDp = (containerWidth / density).toInt()
+
+            val adSize =
+                AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
+                    this,
+                    adWidthDp
+                )
+
+            val adHeightPx = adSize.getHeightInPixels(this)
+
+            container.layoutParams =
+                container.layoutParams.apply {
+                    height = adHeightPx
+                }
+
+            shimmer.layoutParams =
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    adHeightPx
+                )
+
+            shimmer.visibility = View.VISIBLE
+            shimmer.startShimmer()
+
+            val adView = AdView(this)
+            homeBannerAdView = adView
+
+            adView.adUnitId = getString(
+                R.string.admob_home_banner_id
+            )
+
+            adView.setAdSize(adSize)
+
+            val adLayoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                adHeightPx,
+                Gravity.CENTER
+            )
+
+            container.addView(
+                adView,
+                0,
+                adLayoutParams
+            )
+
+            adView.adListener = object : AdListener() {
+
+                override fun onAdLoaded() {
+
+                    if (isFinishing || isDestroyed) return
+
+                    // Ad load callback ma pan flag check.
+                    if (!AdManager.isHomeBannerEnabled()) {
+                        hideHomeBannerAd()
+                        return
+                    }
+
+                    shimmer.stopShimmer()
+                    shimmer.visibility = View.GONE
+                    container.visibility = View.VISIBLE
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+
+                    android.util.Log.e(
+                        "HomeBannerAd",
+                        "Banner failed: ${error.message}"
+                    )
+
+                    shimmer.stopShimmer()
+                    shimmer.visibility = View.GONE
+                    container.visibility = View.GONE
+
+                    homeBannerAdView?.destroy()
+                    homeBannerAdView = null
+                    isHomeBannerRequestStarted = false
+                }
+            }
+
+            adView.loadAd(
+                AdRequest.Builder().build()
+            )
+        }
+    }
+
     // CALENDAR BACKGROUND
-    // ------------------------------------------------
 
     private fun updateCalendarBackground(month: Int) {
 
@@ -173,28 +391,19 @@ class MainActivity : BaseActivity() {
             findViewById<ImageView>(R.id.imgCalendarBackground)
 
         val backgroundRes = when (month) {
-
             1, 7 -> R.drawable.calendar_bg_lavender
-
             2, 8 -> R.drawable.calendar_bg_pink
-
             3, 9 -> R.drawable.calendar_bg_sky
-
             4, 10 -> R.drawable.calendar_bg_mint
-
             5, 11 -> R.drawable.calendar_bg_peach
-
             6, 12 -> R.drawable.calendar_bg_dreamy
-
             else -> R.drawable.calendar_bg_lavender
         }
 
         imgCalendarBackground.setImageResource(backgroundRes)
     }
 
-    // ------------------------------------------------
     // NOTIFICATION PERMISSION
-    // ------------------------------------------------
 
     private fun requestNotificationPermissionIfNeeded() {
 
@@ -224,7 +433,6 @@ class MainActivity : BaseActivity() {
         )
 
         if (!alreadyRequested) {
-
             preferences.edit()
                 .putBoolean("permission_requested", true)
                 .apply()
@@ -235,10 +443,7 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    // ------------------------------------------------
     // BOTTOM NAVIGATION
-    // ------------------------------------------------
-
 
     private fun setupBottomNavigation() {
 
@@ -249,12 +454,71 @@ class MainActivity : BaseActivity() {
 
         findViewById<LinearLayout>(R.id.navCalendar)
             .setOnClickListener {
-                startActivity(
-                    Intent(this, CalendarActivity::class.java)
-                )
+
+                calendarTabClickCount++
+
+                if (calendarTabClickCount >= 3) {
+
+                    // Reset counter after every third click
+                    calendarTabClickCount = 0
+
+                    val app = application as SmartCalendarApp
+
+                    // Check independent Remote Config setting
+                    if (
+                        app.isAdMobInitialized &&
+                        app.isRemoteConfigInitialized &&
+                        AdManager.isCalendarTabInterstitialEnabled()
+                    ) {
+
+                        CalendarTabInterstitialAdManager.show(this) {
+
+                            // Open Calendar after ad is dismissed or fails
+                            if (!isFinishing && !isDestroyed) {
+
+                                startActivity(
+                                    Intent(
+                                        this,
+                                        CalendarActivity::class.java
+                                    )
+                                )
+
+                                // Preload next Calendar interstitial
+                                if (
+                                    app.isAdMobInitialized &&
+                                    app.isRemoteConfigInitialized &&
+                                    AdManager.isCalendarTabInterstitialEnabled()
+                                ) {
+                                    CalendarTabInterstitialAdManager.load(
+                                        applicationContext
+                                    )
+                                }
+                            }
+                        }
+
+                    } else {
+
+                        // Ad disabled or initialization incomplete
+                        startActivity(
+                            Intent(
+                                this,
+                                CalendarActivity::class.java
+                            )
+                        )
+                    }
+
+                } else {
+
+                    // First and second clicks open Calendar directly
+                    startActivity(
+                        Intent(
+                            this,
+                            CalendarActivity::class.java
+                        )
+                    )
+                }
             }
 
-        // Special Events Navigation
         findViewById<LinearLayout>(R.id.navSpecial)
             .setOnClickListener {
                 startActivity(
@@ -270,23 +534,16 @@ class MainActivity : BaseActivity() {
             }
     }
 
-
-    // ------------------------------------------------
     // EXACT ALARM PERMISSION
-    // ------------------------------------------------
 
     private fun requestExactAlarmPermissionIfNeeded() {
 
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            return
-        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
 
         val alarmManager =
             getSystemService(ALARM_SERVICE) as AlarmManager
 
-        if (alarmManager.canScheduleExactAlarms()) {
-            return
-        }
+        if (alarmManager.canScheduleExactAlarms()) return
 
         val preferences = getSharedPreferences(
             "notification_preferences",
@@ -298,9 +555,7 @@ class MainActivity : BaseActivity() {
             false
         )
 
-        if (alreadyRequested) {
-            return
-        }
+        if (alreadyRequested) return
 
         AlertDialog.Builder(this)
             .setTitle("Allow Exact Alarms")
@@ -326,7 +581,6 @@ class MainActivity : BaseActivity() {
                     .apply()
 
                 try {
-
                     val intent = Intent(
                         Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                         Uri.parse("package:$packageName")
@@ -335,7 +589,6 @@ class MainActivity : BaseActivity() {
                     startActivity(intent)
 
                 } catch (e: Exception) {
-
                     Toast.makeText(
                         this,
                         "Unable to open alarm permission settings",
@@ -344,7 +597,6 @@ class MainActivity : BaseActivity() {
                 }
             }
             .setOnCancelListener {
-
                 preferences.edit()
                     .putBoolean(
                         "exact_alarm_permission_requested",
@@ -355,9 +607,7 @@ class MainActivity : BaseActivity() {
             .show()
     }
 
-    // ------------------------------------------------
     // RESCHEDULE ALL EVENT REMINDERS
-    // ------------------------------------------------
 
     private fun rescheduleAllEventReminders() {
 
@@ -366,23 +616,16 @@ class MainActivity : BaseActivity() {
             val alarmManager =
                 getSystemService(ALARM_SERVICE) as AlarmManager
 
-            if (!alarmManager.canScheduleExactAlarms()) {
-                return
-            }
+            if (!alarmManager.canScheduleExactAlarms()) return
         }
 
-        if (!::eventViewModel.isInitialized) {
-            return
-        }
+        if (!::eventViewModel.isInitialized) return
 
         lifecycleScope.launch {
-
             try {
-
                 val events = eventViewModel.getAllEvents().first()
 
                 events.forEach { event ->
-
                     EventReminderScheduler.schedule(
                         this@MainActivity,
                         event
@@ -390,7 +633,6 @@ class MainActivity : BaseActivity() {
                 }
 
             } catch (e: Exception) {
-
                 Toast.makeText(
                     this@MainActivity,
                     "Unable to restore event reminders",
@@ -400,9 +642,7 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    // ------------------------------------------------
     // VIEWMODEL SETUP
-    // ------------------------------------------------
 
     private fun setupEventViewModel() {
 
@@ -423,9 +663,7 @@ class MainActivity : BaseActivity() {
         )[EventViewModel::class.java]
     }
 
-    // ------------------------------------------------
     // ACTIVITY LIFECYCLE
-    // ------------------------------------------------
 
     override fun onResume() {
         super.onResume()
@@ -434,7 +672,6 @@ class MainActivity : BaseActivity() {
             ThemeColorManager.getSelectedColor(this)
 
         if (appliedThemeColor != latestThemeColor) {
-
             appliedThemeColor = latestThemeColor
             recreate()
             return
@@ -446,32 +683,35 @@ class MainActivity : BaseActivity() {
         rescheduleAllEventReminders()
 
         if (calendarInitialized) {
-
-            // Always return to the actual current date and month.
             selectedDate = LocalDate.now()
             displayedMonth = YearMonth.from(selectedDate)
-
-            // Refresh calendar with the current month.
             updateMonthCalendar()
         }
     }
 
     override fun onPause() {
         super.onPause()
-
         greetingHandler.removeCallbacks(greetingRunnable)
     }
 
     override fun onDestroy() {
-        super.onDestroy()
 
         greetingHandler.removeCallbacks(greetingRunnable)
         eventIndicatorJob?.cancel()
+
+        if (isWaitingForAdMob) {
+            val app = application as SmartCalendarApp
+            app.onAdMobInitialized = null
+            isWaitingForAdMob = false
+        }
+
+        homeBannerAdView?.destroy()
+        homeBannerAdView = null
+
+        super.onDestroy()
     }
 
-    // ------------------------------------------------
     // DYNAMIC GREETING
-    // ------------------------------------------------
 
     private fun updateGreeting() {
 
@@ -487,9 +727,7 @@ class MainActivity : BaseActivity() {
         findViewById<TextView>(R.id.tvGreeting).text = greeting
     }
 
-    // ------------------------------------------------
     // MONTH / WEEK CALENDAR SETUP
-    // ------------------------------------------------
 
     private fun setupMonthCalendar() {
 
@@ -509,22 +747,16 @@ class MainActivity : BaseActivity() {
         }
 
         calendarInitialized = true
-
         updateMonthCalendar()
     }
 
-    // ------------------------------------------------
     // CHANGE DISPLAYED MONTH / WEEK
-    // ------------------------------------------------
 
     private fun changeDisplayedPeriod(direction: Int) {
 
         if (SettingsPreferences.isWeekView(this)) {
-
             selectedDate = selectedDate.plusWeeks(direction.toLong())
-
         } else {
-
             val newMonth = displayedMonth.plusMonths(direction.toLong())
 
             val newDay = minOf(
@@ -536,13 +768,10 @@ class MainActivity : BaseActivity() {
         }
 
         displayedMonth = YearMonth.from(selectedDate)
-
         updateMonthCalendar()
     }
 
-    // ------------------------------------------------
     // GET WEEK START DATE
-    // ------------------------------------------------
 
     private fun getWeekStartDate(date: LocalDate): LocalDate {
 
@@ -557,9 +786,7 @@ class MainActivity : BaseActivity() {
         return date.minusDays(daysToSubtract.toLong())
     }
 
-    // ------------------------------------------------
     // GET CALENDAR FIRST DATE
-    // ------------------------------------------------
 
     private fun getCalendarFirstDate(
         month: YearMonth,
@@ -568,9 +795,7 @@ class MainActivity : BaseActivity() {
         isSundayFirst: Boolean
     ): LocalDate {
 
-        if (isWeekView) {
-            return getWeekStartDate(date)
-        }
+        if (isWeekView) return getWeekStartDate(date)
 
         val firstDay = month.atDay(1)
 
@@ -583,9 +808,7 @@ class MainActivity : BaseActivity() {
         return firstDay.minusDays(startOffset.toLong())
     }
 
-    // ------------------------------------------------
     // LOAD EVENT INDICATORS
-    // ------------------------------------------------
 
     private fun loadHomeEventIndicators() {
 
@@ -607,9 +830,7 @@ class MainActivity : BaseActivity() {
         val totalDays = if (isWeekView) 7 else 42
 
         eventIndicatorJob = lifecycleScope.launch {
-
             try {
-
                 val allEvents = eventViewModel.getAllEvents().first()
 
                 val newIndicators =
@@ -628,9 +849,7 @@ class MainActivity : BaseActivity() {
                                 endDate = date
                             )
 
-                        if (occurrences.isEmpty()) {
-                            continue
-                        }
+                        if (occurrences.isEmpty()) continue
 
                         val occurrence =
                             eventViewModel.getOccurrenceForDate(
@@ -638,10 +857,7 @@ class MainActivity : BaseActivity() {
                                 date = date.toString()
                             )
 
-                        // Ignore deleted recurring occurrence.
-                        if (occurrence?.isDeleted == true) {
-                            continue
-                        }
+                        if (occurrence?.isDeleted == true) continue
 
                         newIndicators
                             .getOrPut(date) { mutableSetOf() }
@@ -649,7 +865,6 @@ class MainActivity : BaseActivity() {
                     }
                 }
 
-                // Do not apply old results to a different month/week.
                 if (
                     monthSnapshot != displayedMonth ||
                     selectedDateSnapshot != selectedDate
@@ -660,47 +875,34 @@ class MainActivity : BaseActivity() {
                 eventIndicators.clear()
                 eventIndicators.putAll(newIndicators)
 
-                // Render again with the loaded indicators.
                 updateMonthCalendar(loadIndicators = false)
 
             } catch (e: Exception) {
-
                 e.printStackTrace()
             }
         }
     }
 
-    // ------------------------------------------------
     // EVENT INDICATOR COLORS
-    // Same colors as CalendarActivity
-    // ------------------------------------------------
 
     private fun getEventIndicatorColor(repeatType: String): Int {
 
         return when (repeatType) {
-
             "DAILY" -> Color.rgb(139, 85, 217)
-
             "WEEKLY" -> Color.rgb(66, 133, 212)
-
             "MONTHLY" -> Color.rgb(38, 155, 114)
-
             "YEARLY" -> Color.rgb(232, 121, 168)
-
             else -> Color.rgb(245, 161, 93)
         }
     }
 
-    // ------------------------------------------------
     // CREATE EVENT INDICATOR DOTS
-    // ------------------------------------------------
 
     private fun createEventIndicatorView(
         date: LocalDate
     ): LinearLayout {
 
         val indicatorContainer = LinearLayout(this).apply {
-
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
 
@@ -727,22 +929,19 @@ class MainActivity : BaseActivity() {
 
         repeatTypes.forEach { repeatType ->
 
-            val dot = android.view.View(this).apply {
+            val dot = View(this).apply {
 
                 layoutParams = LinearLayout.LayoutParams(
                     dp(6),
                     dp(6)
                 ).apply {
-
                     marginStart = dp(2)
                     marginEnd = dp(2)
                 }
 
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
-                    setColor(
-                        getEventIndicatorColor(repeatType)
-                    )
+                    setColor(getEventIndicatorColor(repeatType))
                 }
             }
 
@@ -752,9 +951,7 @@ class MainActivity : BaseActivity() {
         return indicatorContainer
     }
 
-    // ------------------------------------------------
     // UPDATE MONTH / WEEK CALENDAR
-    // ------------------------------------------------
 
     private fun updateMonthCalendar(
         loadIndicators: Boolean = true
@@ -785,16 +982,11 @@ class MainActivity : BaseActivity() {
         calendarGrid.removeAllViews()
         weekHeader.removeAllViews()
 
-        // --------------------------------------------
         // WEEK DAY HEADER
-        // --------------------------------------------
 
         val weekDays = if (isSundayFirst) {
-
             listOf("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")
-
         } else {
-
             listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
         }
 
@@ -825,9 +1017,7 @@ class MainActivity : BaseActivity() {
             weekHeader.addView(dayText)
         }
 
-        // --------------------------------------------
         // CALENDAR TITLE
-        // --------------------------------------------
 
         val monthFormatter = DateTimeFormatter.ofPattern(
             "MMMM yyyy",
@@ -845,29 +1035,21 @@ class MainActivity : BaseActivity() {
             )
 
             tvMonthYear.text = if (weekStart.year == weekEnd.year) {
-
                 "${weekStart.format(weekDateFormatter)} - ${weekEnd.format(weekDateFormatter)}, ${weekEnd.year}"
-
             } else {
-
                 "${weekStart.format(weekDateFormatter)}, ${weekStart.year} - ${weekEnd.format(weekDateFormatter)}, ${weekEnd.year}"
             }
 
         } else {
-
             tvMonthYear.text = displayedMonth.format(monthFormatter)
         }
 
-        // --------------------------------------------
         // SELECTED DATE
-        // --------------------------------------------
 
         findViewById<TextView>(R.id.tvTodayDate).text =
             selectedDate.format(dateFormatter)
 
-        // --------------------------------------------
         // CALENDAR BACKGROUND IMAGE
-        // --------------------------------------------
 
         val backgroundMonth = if (isWeekView) {
             selectedDate.monthValue
@@ -877,9 +1059,7 @@ class MainActivity : BaseActivity() {
 
         updateCalendarBackground(backgroundMonth)
 
-        // --------------------------------------------
         // CALENDAR DATES
-        // --------------------------------------------
 
         val today = LocalDate.now()
 
@@ -908,15 +1088,12 @@ class MainActivity : BaseActivity() {
             for (columnIndex in 0 until 7) {
 
                 val cellIndex = rowIndex * 7 + columnIndex
-
                 val date = firstDate.plusDays(cellIndex.toLong())
 
                 val isCurrentMonth =
                     YearMonth.from(date) == displayedMonth
 
-                // ------------------------------------
                 // DAY CELL
-                // ------------------------------------
 
                 val dayCell = LinearLayout(this).apply {
 
@@ -930,9 +1107,7 @@ class MainActivity : BaseActivity() {
                     gravity = Gravity.CENTER
                 }
 
-                // ------------------------------------
                 // DATE TEXT
-                // ------------------------------------
 
                 val dayView = TextView(this).apply {
 
@@ -943,7 +1118,6 @@ class MainActivity : BaseActivity() {
 
                     gravity = Gravity.CENTER
                     textSize = 14f
-
                     setTextColor(normalTextColor)
                 }
 
@@ -968,13 +1142,8 @@ class MainActivity : BaseActivity() {
 
                             dayView.background = GradientDrawable().apply {
                                 shape = GradientDrawable.OVAL
-
                                 setColor(Color.TRANSPARENT)
-
-                                setStroke(
-                                    dp(2),
-                                    primaryColor
-                                )
+                                setStroke(dp(2), primaryColor)
                             }
 
                             dayView.setTextColor(primaryColor)
@@ -982,19 +1151,15 @@ class MainActivity : BaseActivity() {
                         }
 
                         date.dayOfWeek == DayOfWeek.SUNDAY -> {
-
                             dayView.setTextColor(sundayColor)
                         }
 
                         date.dayOfWeek == DayOfWeek.SATURDAY -> {
-
                             dayView.setTextColor(primaryColor)
                         }
                     }
 
-                    // --------------------------------
                     // EVENT INDICATORS
-                    // --------------------------------
 
                     val indicatorView =
                         createEventIndicatorView(date)
@@ -1002,9 +1167,7 @@ class MainActivity : BaseActivity() {
                     dayCell.addView(dayView)
                     dayCell.addView(indicatorView)
 
-                    // --------------------------------
                     // DATE CLICK
-                    // --------------------------------
 
                     dayCell.setOnClickListener {
 
@@ -1012,7 +1175,6 @@ class MainActivity : BaseActivity() {
                         displayedMonth = YearMonth.from(date)
 
                         updateMonthCalendar()
-
                         checkSelectedDateEvents(date)
                     }
                 }
@@ -1023,24 +1185,32 @@ class MainActivity : BaseActivity() {
             calendarGrid.addView(weekRow)
         }
 
-        // --------------------------------------------
         // LOAD EVENT INDICATORS
-        // --------------------------------------------
 
         if (loadIndicators) {
             loadHomeEventIndicators()
         }
     }
 
-    // ------------------------------------------------
+    // ADD NOTES
+
+    private fun setupAddNotesButton() {
+
+        findViewById<MaterialButton>(
+            R.id.fabAddNotes
+        ).setOnClickListener {
+
+            startActivity(
+                Intent(this, NotesActivity::class.java)
+            )
+        }
+    }
+
     // CHECK EVENTS FOR SELECTED DATE
-    // ------------------------------------------------
 
     private fun checkSelectedDateEvents(date: LocalDate) {
 
-        if (isCheckingSelectedDate) {
-            return
-        }
+        if (isCheckingSelectedDate) return
 
         isCheckingSelectedDate = true
 
@@ -1049,7 +1219,6 @@ class MainActivity : BaseActivity() {
             try {
 
                 val allEvents = eventViewModel.getAllEvents().first()
-
                 var hasEvent = false
 
                 for (event in allEvents) {
@@ -1069,25 +1238,18 @@ class MainActivity : BaseActivity() {
                                 date = occurrenceDate.toString()
                             )
 
-                        if (occurrence?.isDeleted == true) {
-                            continue
-                        }
+                        if (occurrence?.isDeleted == true) continue
 
                         hasEvent = true
                         break
                     }
 
-                    if (hasEvent) {
-                        break
-                    }
+                    if (hasEvent) break
                 }
 
                 if (hasEvent) {
-
                     openAllEventsForSelectedDate(date)
-
                 } else {
-
                     Toast.makeText(
                         this@MainActivity,
                         "No events found for this date",
@@ -1106,15 +1268,12 @@ class MainActivity : BaseActivity() {
                 ).show()
 
             } finally {
-
                 isCheckingSelectedDate = false
             }
         }
     }
 
-    // ------------------------------------------------
     // OPEN ALL EVENTS FOR SELECTED DATE
-    // ------------------------------------------------
 
     private fun openAllEventsForSelectedDate(date: LocalDate) {
 
@@ -1132,11 +1291,8 @@ class MainActivity : BaseActivity() {
         }
 
         try {
-
             startActivity(intent)
-
         } catch (e: android.content.ActivityNotFoundException) {
-
             Toast.makeText(
                 this,
                 "All Events screen could not be opened",
@@ -1145,9 +1301,7 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    // ------------------------------------------------
     // ADD EVENT
-    // ------------------------------------------------
 
     private fun setupAddEventButton() {
 
@@ -1169,14 +1323,9 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    // ------------------------------------------------
     // COMMON UI HELPER
-    // ------------------------------------------------
 
     private fun dp(value: Int): Int {
-
-        return (
-                value * resources.displayMetrics.density
-                ).toInt()
+        return (value * resources.displayMetrics.density).toInt()
     }
 }

@@ -297,4 +297,37 @@
         android:paddingEnd="16dp"
         android:paddingTop="12dp"/>
 
+
+    <!-- Calendar Banner Ad -->
+    <FrameLayout
+        android:id="@+id/calendarBannerAdContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#D8D3E3"
+        android:elevation="4dp"
+        android:visibility="gone">
+
+        <com.facebook.shimmer.ShimmerFrameLayout
+            android:id="@+id/calendarBannerShimmer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#D8D3E3"
+            android:visibility="gone"
+            app:shimmer_auto_start="false"
+            app:shimmer_duration="1000"
+            app:shimmer_base_color="#D8D3E3"
+            app:shimmer_highlight_color="#FFFFFF"
+            app:shimmer_direction="left_to_right"
+            app:shimmer_intensity="0.8"
+            app:shimmer_dropoff="0.5">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#D8D3E3" />
+
+        </com.facebook.shimmer.ShimmerFrameLayout>
+
+    </FrameLayout>
+
 </LinearLayout>

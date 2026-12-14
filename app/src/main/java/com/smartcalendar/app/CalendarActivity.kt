@@ -14,10 +14,13 @@ import android.widget.PopupWindow
 import android.widget.TextView
 import android.widget.Toast
 import android.widget.ImageView
+import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.card.MaterialCardView
 import com.smartcalendar.app.data.local.database.DatabaseProvider
 import com.smartcalendar.app.data.local.entity.EventEntity
@@ -28,6 +31,13 @@ import com.smartcalendar.app.ui.viewmodel.EventViewModel
 import com.smartcalendar.app.ui.viewmodel.EventViewModelFactory
 import com.smartcalendar.app.utils.RecurringEventHelper
 import com.smartcalendar.app.utils.SettingsPreferences
+import com.smartcalendar.app.utils.AdManager
+import com.facebook.shimmer.ShimmerFrameLayout
+import com.google.android.gms.ads.AdListener
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.LoadAdError
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -56,6 +66,11 @@ class CalendarActivity : BaseActivity() {
     private var calendarUpdateJob: Job? = null
 
     private var allEvents: List<EventEntity> = emptyList()
+
+    // Calendar Banner Ad
+    private var calendarBannerAdView: AdView? = null
+    private var isWaitingForAdMob = false
+    private var isCalendarBannerRequestStarted = false
 
     // Date -> Event repeat types
     private val eventIndicators =
@@ -99,6 +114,25 @@ class CalendarActivity : BaseActivity() {
 
         setContentView(R.layout.activity_calendar)
 
+        // Handle system navigation bar space
+        val rootView = findViewById<View>(android.R.id.content)
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { view, insets ->
+
+            val systemBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars()
+            )
+
+            view.setPadding(
+                0,
+                0,
+                0,
+                systemBars.bottom
+            )
+
+            insets
+        }
+
         selectedDate = today
         currentMonth = YearMonth.from(today)
 
@@ -108,6 +142,216 @@ class CalendarActivity : BaseActivity() {
         setupWeekHeader()
 
         observeEvents()
+
+        setupCalendarBannerAd()
+    }
+
+    // ------------------------------------------------
+    // CALENDAR BANNER AD - REMOTE CONFIG
+    // ------------------------------------------------
+
+    private fun setupCalendarBannerAd() {
+
+        // Check Remote Config before loading the banner
+        if (!AdManager.isCalendarBannerEnabled()) {
+            hideCalendarBannerAd()
+            return
+        }
+
+        val app = application as SmartCalendarApp
+
+        if (app.isAdMobInitialized) {
+
+            createAndLoadCalendarBanner()
+
+        } else {
+
+            isWaitingForAdMob = true
+
+            app.onAdMobInitialized = {
+
+                isWaitingForAdMob = false
+
+                if (
+                    !isFinishing &&
+                    !isDestroyed &&
+                    AdManager.isCalendarBannerEnabled()
+                ) {
+                    createAndLoadCalendarBanner()
+                } else {
+                    hideCalendarBannerAd()
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------
+    // HIDE CALENDAR BANNER AD
+    // ------------------------------------------------
+
+    private fun hideCalendarBannerAd() {
+
+        val container = findViewById<FrameLayout>(
+            R.id.calendarBannerAdContainer
+        )
+
+        val shimmer = findViewById<ShimmerFrameLayout>(
+            R.id.calendarBannerShimmer
+        )
+
+        shimmer.stopShimmer()
+        shimmer.visibility = View.GONE
+
+        container.visibility = View.GONE
+
+        calendarBannerAdView?.let { adView ->
+
+            (adView.parent as? FrameLayout)?.removeView(adView)
+
+            adView.destroy()
+        }
+
+        calendarBannerAdView = null
+
+        isCalendarBannerRequestStarted = false
+    }
+
+    // ------------------------------------------------
+    // CREATE AND LOAD BANNER
+    // ------------------------------------------------
+
+    private fun createAndLoadCalendarBanner() {
+
+        if (isFinishing || isDestroyed) return
+
+        // Check Remote Config before creating the AdView
+        if (!AdManager.isCalendarBannerEnabled()) {
+            hideCalendarBannerAd()
+            return
+        }
+
+        if (isCalendarBannerRequestStarted) return
+
+        isCalendarBannerRequestStarted = true
+
+        val container = findViewById<FrameLayout>(
+            R.id.calendarBannerAdContainer
+        )
+
+        val shimmer = findViewById<ShimmerFrameLayout>(
+            R.id.calendarBannerShimmer
+        )
+
+        container.visibility = View.VISIBLE
+
+        container.post {
+
+            if (isFinishing || isDestroyed) return@post
+
+            // Check Remote Config again before loading
+            if (!AdManager.isCalendarBannerEnabled()) {
+                hideCalendarBannerAd()
+                return@post
+            }
+
+            val containerWidth = container.width
+
+            if (containerWidth <= 0) {
+
+                container.visibility = View.GONE
+                isCalendarBannerRequestStarted = false
+
+                return@post
+            }
+
+            val density = resources.displayMetrics.density
+
+            val adWidthDp = (containerWidth / density).toInt()
+
+            val adSize =
+                AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(
+                    this,
+                    adWidthDp
+                )
+
+            val adHeightPx = adSize.getHeightInPixels(this)
+
+            container.layoutParams = container.layoutParams.apply {
+                height = adHeightPx
+            }
+
+            shimmer.layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                adHeightPx
+            )
+
+            shimmer.visibility = View.VISIBLE
+            shimmer.startShimmer()
+
+            val adView = AdView(this)
+
+            calendarBannerAdView = adView
+
+            adView.adUnitId = getString(
+                R.string.admob_calendar_banner_id
+            )
+
+            adView.setAdSize(adSize)
+
+            val adLayoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                adHeightPx,
+                Gravity.CENTER
+            )
+
+            // Add AdView behind shimmer
+            container.addView(
+                adView,
+                0,
+                adLayoutParams
+            )
+
+            adView.adListener = object : AdListener() {
+
+                override fun onAdLoaded() {
+
+                    if (isFinishing || isDestroyed) return
+
+                    // Do not display an ad if Remote Config is OFF
+                    if (!AdManager.isCalendarBannerEnabled()) {
+                        hideCalendarBannerAd()
+                        return
+                    }
+
+                    shimmer.stopShimmer()
+                    shimmer.visibility = View.GONE
+
+                    container.visibility = View.VISIBLE
+                }
+
+                override fun onAdFailedToLoad(error: LoadAdError) {
+
+                    android.util.Log.e(
+                        "CalendarBannerAd",
+                        "Banner failed: ${error.message}"
+                    )
+
+                    shimmer.stopShimmer()
+                    shimmer.visibility = View.GONE
+
+                    container.visibility = View.GONE
+
+                    calendarBannerAdView?.destroy()
+                    calendarBannerAdView = null
+
+                    isCalendarBannerRequestStarted = false
+                }
+            }
+
+            adView.loadAd(
+                AdRequest.Builder().build()
+            )
+        }
     }
 
     // ------------------------------------------------
@@ -139,6 +383,23 @@ class CalendarActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+
+        // Recheck Remote Config whenever Calendar resumes
+        if (!AdManager.isCalendarBannerEnabled()) {
+
+            hideCalendarBannerAd()
+
+        } else {
+
+            if (calendarBannerAdView != null) {
+
+                calendarBannerAdView?.resume()
+
+            } else {
+
+                setupCalendarBannerAd()
+            }
+        }
 
         if (::selectedDate.isInitialized) {
             updateCalendar()
@@ -936,16 +1197,11 @@ class CalendarActivity : BaseActivity() {
         val event = display.event
         val occurrence = display.occurrence
 
-        val title = occurrence?.title ?: event.title
+        val eventTitle = occurrence?.title ?: event.title
 
-        val startTime =
-            occurrence?.startTime ?: event.startTime
-
-        val endTime =
-            occurrence?.endTime ?: event.endTime
-
-        val description =
-            occurrence?.description ?: event.description
+        val startTime = occurrence?.startTime ?: event.startTime
+        val endTime = occurrence?.endTime ?: event.endTime
+        val description = occurrence?.description ?: event.description
 
         val formattedStart = runCatching {
             LocalTime.parse(startTime).format(timeFormatter)
@@ -990,6 +1246,7 @@ class CalendarActivity : BaseActivity() {
             )
         }
 
+        // Left Accent
         val accent = View(this).apply {
 
             layoutParams = LinearLayout.LayoutParams(
@@ -1004,6 +1261,7 @@ class CalendarActivity : BaseActivity() {
 
         content.addView(accent)
 
+        // Event Details
         val details = LinearLayout(this).apply {
 
             orientation = LinearLayout.VERTICAL
@@ -1017,9 +1275,10 @@ class CalendarActivity : BaseActivity() {
             }
         }
 
+        // Event Title
         val titleView = TextView(this).apply {
 
-            text = title
+            text = eventTitle
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
 
@@ -1031,22 +1290,120 @@ class CalendarActivity : BaseActivity() {
             )
         }
 
+        details.addView(titleView)
+
+        // Special Event Tags
+        if (event.isSpecialEvent) {
+
+            val tagsRow = LinearLayout(this).apply {
+
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+
+                setPadding(
+                    0,
+                    7.dp(),
+                    0,
+                    0
+                )
+            }
+
+            // SPECIAL EVENT Tag
+            val specialTag = TextView(this).apply {
+
+                text = "SPECIAL EVENT"
+                textSize = 10f
+
+                setTextColor(
+                    Color.parseColor("#BE185D")
+                )
+
+                setPadding(
+                    9.dp(),
+                    5.dp(),
+                    9.dp(),
+                    5.dp()
+                )
+
+                background = GradientDrawable().apply {
+
+                    setColor(
+                        Color.parseColor("#FCE7F3")
+                    )
+
+                    cornerRadius = 20.dp().toFloat()
+                }
+            }
+
+            tagsRow.addView(specialTag)
+
+            // Special Event Category Tag
+            val category = event.specialEventCategory
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+
+            if (category != null) {
+
+                val categoryTag = TextView(this).apply {
+
+                    text = category.uppercase(Locale.getDefault())
+                    textSize = 10f
+
+                    setTextColor(
+                        Color.parseColor("#6D28D9")
+                    )
+
+                    setPadding(
+                        9.dp(),
+                        5.dp(),
+                        9.dp(),
+                        5.dp()
+                    )
+
+                    background = GradientDrawable().apply {
+
+                        setColor(
+                            Color.parseColor("#EDE9FE")
+                        )
+
+                        cornerRadius = 20.dp().toFloat()
+                    }
+
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginStart = 6.dp()
+                    }
+                }
+
+                tagsRow.addView(categoryTag)
+            }
+
+            details.addView(tagsRow)
+        }
+
+        // Event Time
         val timeView = TextView(this).apply {
 
             text = "$formattedStart - $formattedEnd"
-
             textSize = 12f
 
             setTextColor(
                 getThemePrimaryColor()
             )
 
-            setPadding(0, 6.dp(), 0, 0)
+            setPadding(
+                0,
+                8.dp(),
+                0,
+                0
+            )
         }
 
-        details.addView(titleView)
         details.addView(timeView)
 
+        // Event Description
         if (description.isNotBlank()) {
 
             val descriptionView = TextView(this).apply {
@@ -1061,7 +1418,12 @@ class CalendarActivity : BaseActivity() {
                     )
                 )
 
-                setPadding(0, 5.dp(), 0, 0)
+                setPadding(
+                    0,
+                    5.dp(),
+                    0,
+                    0
+                )
             }
 
             details.addView(descriptionView)
@@ -1069,10 +1431,7 @@ class CalendarActivity : BaseActivity() {
 
         content.addView(details)
 
-        // --------------------------------------------
-        // THREE DOT MENU BUTTON
-        // --------------------------------------------
-
+        // Three Dot Menu
         val menuButton = TextView(this).apply {
 
             layoutParams = LinearLayout.LayoutParams(
@@ -1563,13 +1922,37 @@ class CalendarActivity : BaseActivity() {
     }
 
     // ------------------------------------------------
+    // ON PAUSE
+    // ------------------------------------------------
+
+    override fun onPause() {
+
+        calendarBannerAdView?.pause()
+
+        super.onPause()
+    }
+
+    // ------------------------------------------------
     // ON DESTROY
     // ------------------------------------------------
 
     override fun onDestroy() {
-        super.onDestroy()
 
         eventsJob?.cancel()
         calendarUpdateJob?.cancel()
+
+        if (isWaitingForAdMob) {
+
+            val app = application as SmartCalendarApp
+
+            app.onAdMobInitialized = null
+
+            isWaitingForAdMob = false
+        }
+
+        calendarBannerAdView?.destroy()
+        calendarBannerAdView = null
+
+        super.onDestroy()
     }
 }

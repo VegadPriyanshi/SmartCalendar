@@ -191,6 +191,60 @@
 
     </com.google.android.material.card.MaterialCardView>
 
+    <!-- Add Notes Button -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/fabAddNotes"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="8dp"
+        android:text="+ Add Note"
+        android:textAllCaps="false"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:textColor="?attr/colorOnPrimary"
+        app:backgroundTint="?attr/colorPrimary"
+        app:cornerRadius="16dp"
+        app:elevation="6dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/homeBannerAdContainer" />
+
+
+    <!-- Home Screen Banner Ad -->
+    <FrameLayout
+        android:id="@+id/homeBannerAdContainer"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="#D8D3E3"
+        android:elevation="4dp"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintBottom_toTopOf="@id/bottomNavigation">
+
+        <!-- Shimmer Placeholder -->
+        <com.facebook.shimmer.ShimmerFrameLayout
+            android:id="@+id/homeBannerShimmer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#D8D3E3"
+            android:visibility="gone"
+            app:shimmer_auto_start="false"
+            app:shimmer_duration="1000"
+            app:shimmer_base_color="#D8D3E3"
+            app:shimmer_highlight_color="#FFFFFF"
+            app:shimmer_direction="left_to_right"
+            app:shimmer_intensity="0.8"
+            app:shimmer_dropoff="0.5">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#D8D3E3"/>
+
+        </com.facebook.shimmer.ShimmerFrameLayout>
+
+    </FrameLayout>
+
     <!-- Bottom Navigation -->
     <LinearLayout
         android:id="@+id/bottomNavigation"
@@ -308,5 +362,6 @@
         </LinearLayout>
 
     </LinearLayout>
+
 
 </androidx.constraintlayout.widget.ConstraintLayout>

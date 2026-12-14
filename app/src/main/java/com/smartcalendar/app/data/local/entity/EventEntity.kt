@@ -33,5 +33,12 @@ data class EventEntity(
     // null means repeat indefinitely
     val repeatUntil: String? = null,
 
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+
+    // true = Special Event, false = Normal Event
+    // true = Special Event, false = Normal Event
+    val isSpecialEvent: Boolean = false,
+
+// Birthday, Anniversary, Festival, etc.
+    val specialEventCategory: String? = null
 )
